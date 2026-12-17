@@ -1,0 +1,12 @@
+[
+  { "id": 1, "name": "Капучино", "category": "Напитки", "price": 180 },
+  { "id": 2, "name": "Латте", "category": "Напитки", "price": 200 },
+  { "id": 3, "name": "Чай зелёный", "category": "Напитки", "price": 120 },
+  { "id": 4, "name": "Круассан", "category": "Выпечка", "price": 150 },
+  { "id": 5, "name": "Сырники", "category": "Выпечка", "price": 220 },
+  { "id": 6, "name": "Цезарь", "category": "Салаты", "price": 320 },
+  { "id": 7, "name": "Греческий салат", "category": "Салаты", "price": 280 },
+  { "id": 8, "name": "Паста карбонара", "category": "Горячее", "price": 420 },
+  { "id": 9, "name": "Бургер", "category": "Горячее", "price": 380 },
+  { "id": 10, "name": "Чизкейк", "category": "Десерты", "price": 250 }
+]

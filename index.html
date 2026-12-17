@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Касса · Управление заказами кафе</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-logo">☕</div>
+    <div>
+      <div class="brand-title">Кафе «Уют»</div>
+      <div class="brand-sub">Касса · <span id="api-status">Загрузка меню…</span></div>
+    </div>
+  </div>
+  <div class="topbar-stats" id="stats">
+    <span class="stat"><b>0</b> заказов</span>
+    <span class="stat"><b>0 ₽</b> выручка</span>
+  </div>
+  <div class="topbar-actions">
+    <button class="btn btn-ghost btn-sm" id="reload-menu" title="Обновить меню по API">↻ Меню</button>
+    <button class="btn btn-ghost" id="open-orders">Заказы <span class="badge" id="orders-count">0</span></button>
+  </div>
+</header>
+
+<main class="pos">
+  <section class="menu-pane">
+    <div class="menu-toolbar">
+      <div class="categories" id="categories"></div>
+      <div class="toolbar-row">
+        <input type="search" class="search" id="menu-search" placeholder="Поиск блюда в меню…">
+        <select class="select" id="menu-sort" style="max-width: 210px;">
+          <option value="default">По умолчанию</option>
+          <option value="price-asc">Сначала дешевле</option>
+          <option value="price-desc">Сначала дороже</option>
+          <option value="name">По алфавиту (А–Я)</option>
+        </select>
+      </div>
+    </div>
+    <div class="menu-grid" id="menu-grid"></div>
+  </section>
+
+  <aside class="cart-pane">
+    <div class="cart-head">
+      <h2>Текущий заказ</h2>
+      <button class="btn btn-ghost btn-sm" id="clear-cart">Очистить</button>
+    </div>
+
+    <div class="cart-search combobox">
+      <input type="text" class="input" id="cart-search" placeholder="Быстрый поиск блюда…" autocomplete="off">
+      <div class="combobox-list" id="cart-search-results" hidden></div>
+    </div>
+
+    <div class="cart-list" id="cart-list"></div>
+
+    <div class="cart-foot">
+      <input type="text" class="input" id="customer-name" placeholder="Гость / номер столика">
+      <p class="error" id="form-error" hidden></p>
+      <div class="cart-total"><span>Итого</span><b id="cart-total">0 ₽</b></div>
+      <button class="btn btn-primary btn-lg" id="create-order">Создать заказ</button>
+    </div>
+  </aside>
+</main>
+
+<div class="modal" id="orders-modal" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-window">
+    <div class="modal-head">
+      <h2>Журнал заказов</h2>
+      <button class="btn btn-ghost btn-sm" data-close-modal>Закрыть</button>
+    </div>
+    <div class="modal-filters">
+      <input type="search" class="search" id="orders-search" placeholder="Поиск по гостю или № заказа…">
+      <select class="select" id="orders-filter-status">
+        <option value="all">Все статусы</option>
+        <option value="new">Новый</option>
+        <option value="in_progress">В работе</option>
+        <option value="ready">Готов</option>
+        <option value="paid">Оплачен</option>
+      </select>
+      <select class="select" id="orders-sort">
+        <option value="newest">Сначала новые</option>
+        <option value="oldest">Сначала старые</option>
+        <option value="total-desc">По убыванию суммы</option>
+        <option value="total-asc">По возрастанию суммы</option>
+      </select>
+    </div>
+    <div class="orders-list" id="orders-list"></div>
+  </div>
+</div>
+
+<!-- ШАБЛОНЫ -->
+<template id="tpl-dish">
+  <article class="dish">
+    <div class="dish-name"></div>
+    <div class="dish-cat"></div>
+    <div class="dish-bottom">
+      <div class="dish-price"></div>
+      <button class="btn-add" title="Добавить в заказ">+</button>
+    </div>
+  </article>
+</template>
+
+<template id="tpl-cart-item">
+  <div class="cart-item">
+    <div>
+      <div class="cart-item-name"></div>
+      <div class="cart-item-meta"></div>
+    </div>
+    <div class="qty">
+      <button data-action="minus">−</button>
+      <span class="qty-val"></span>
+      <button data-action="plus">+</button>
+      <button class="btn-remove" data-action="remove" title="Убрать позицию">✕</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-order">
+  <article class="order-card">
+    <div class="order-top">
+      <div>
+        <div class="order-num"></div>
+        <div class="order-meta"></div>
+      </div>
+      <span class="status"></span>
+    </div>
+    <div class="order-items-detail order-meta"></div>
+    <div class="order-bottom">
+      <div class="order-items-count order-meta"></div>
+      <div class="order-total"></div>
+      <select class="select order-status-select" style="width:auto"></select>
+      <button class="btn btn-sm order-delete">Удалить</button>
+    </div>
+  </article>
+</template>
+
+<script src="models.js"></script>
+<script src="api.js"></script>
+<script src="store.js"></script>
+<script src="ui.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
