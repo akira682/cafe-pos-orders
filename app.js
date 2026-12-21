@@ -1,75 +1,46 @@
 class App {
   constructor() {
     this.ui = new UIManager();
+    this.menu = [];
+    this.cart = [];
     this.orders = Store.load('cafe_orders', []).map(
       o => new Order(o.id, o.number, o.customer, o.items, o.status, o.createdAt)
     );
-    this.cart = [];
-    this.menu = [];
     this.activeCategory = 'all';
+    this.init();
   }
 
   async init() {
-    await this.loadMenuData();
+    this.bindEvents();
     this.ui.drawCart(this.cart);
     this.updateOrdersView();
-    this.bindEvents();
+    await this.loadMenu();
   }
 
-  async loadMenuData() {
+  async loadMenu() {
     this.ui.setApiStatus('loading');
-    const result = await MenuAPI.fetchMenu();
-    this.menu = result.items;
-    this.ui.setApiStatus(result.source);
+    const { items, source } = await MenuAPI.fetchMenu();
+    this.menu = items;
+    this.ui.setApiStatus(source);
     this.ui.renderCategories(this.menu, this.activeCategory);
     this.updateMenuView();
   }
 
-  updateMenuView() {
-    const search = this.ui.els.menuSearch.value.trim().toLowerCase();
-    const sortBy = this.ui.els.menuSort.value;
-
-    let filtered = this.menu.filter(m => {
-      const matchCat = this.activeCategory === 'all' || m.category === this.activeCategory;
-      const matchSearch = m.name.toLowerCase().includes(search);
-      return matchCat && matchSearch;
-    });
-
-    if (sortBy === 'price-asc') filtered.sort((a, b) => a.price - b.price);
-    else if (sortBy === 'price-desc') filtered.sort((a, b) => b.price - a.price);
-    else if (sortBy === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-
-    this.ui.drawMenu(filtered);
-  }
-
-  updateOrdersView() {
-    const query = this.ui.els.ordersSearch.value.trim().toLowerCase();
-    const statusFilter = this.ui.els.ordersFilterStatus.value;
-    const sortBy = this.ui.els.ordersSort.value;
-
-    let filtered = this.orders.filter(o => {
-      const matchStatus = statusFilter === 'all' || o.status === statusFilter;
-      const matchQuery = o.customer.toLowerCase().includes(query) || String(o.number).includes(query);
-      return matchStatus && matchQuery;
-    });
-
-    if (sortBy === 'newest') filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    else if (sortBy === 'oldest') filtered.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-    else if (sortBy === 'total-desc') filtered.sort((a, b) => b.total - a.total);
-    else if (sortBy === 'total-asc') filtered.sort((a, b) => a.total - b.total);
-
-    this.ui.drawOrders(filtered, this.orders);
+  getNextOrderNumber() {
+    if (this.orders.length === 0) return 1;
+    const numbers = this.orders.map(order => order.number);
+    return Math.max(...numbers) + 1;
   }
 
   bindEvents() {
     const els = this.ui.els;
 
-    els.reloadMenu.addEventListener('click', () => this.loadMenuData());
+    els.reloadMenu.addEventListener('click', () => this.loadMenu());
 
-    els.categories.addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      this.activeCategory = chip.dataset.cat;
+    els.categories.addEventListener('click', e => {
+      const btn = e.target.closest('.chip');
+      if (!btn) return;
+      this.activeCategory = btn.dataset.cat;
       this.ui.renderCategories(this.menu, this.activeCategory);
       this.updateMenuView();
     });
@@ -77,18 +48,18 @@ class App {
     els.menuSearch.addEventListener('input', () => this.updateMenuView());
     els.menuSort.addEventListener('change', () => this.updateMenuView());
 
-    els.menuGrid.addEventListener('click', (e) => {
+    els.menuGrid.addEventListener('click', e => {
       const btn = e.target.closest('.btn-add');
       if (!btn) return;
       this.addToCart(Number(btn.dataset.id));
     });
 
-    els.cartList.addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      if (btn.dataset.plus) this.updateQty(Number(btn.dataset.plus), 1);
-      if (btn.dataset.minus) this.updateQty(Number(btn.dataset.minus), -1);
-      if (btn.dataset.remove) this.removeFromCart(Number(btn.dataset.remove));
+    els.cartList.addEventListener('click', e => {
+      const target = e.target.closest('button');
+      if (!target) return;
+      if (target.dataset.minus) this.updateQty(Number(target.dataset.minus), -1);
+      if (target.dataset.plus) this.updateQty(Number(target.dataset.plus), 1);
+      if (target.dataset.remove) this.removeFromCart(Number(target.dataset.remove));
     });
 
     els.btnClear.addEventListener('click', () => {
@@ -97,10 +68,30 @@ class App {
       this.ui.drawCart(this.cart);
     });
 
+    els.cartSearch.addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      if (!q) return this.ui.hideSearchResults();
+      const found = this.menu.filter(m => m.name.toLowerCase().includes(q));
+      this.ui.drawSearchResults(found);
+    });
+
+    els.searchRes.addEventListener('click', e => {
+      const item = e.target.closest('.cb-item');
+      if (!item) return;
+      this.addToCart(Number(item.dataset.id));
+      els.cartSearch.value = '';
+      this.ui.hideSearchResults();
+    });
+
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.combobox')) this.ui.hideSearchResults();
+    });
+
     els.customer.addEventListener('input', () => this.ui.clearError());
 
     els.btnCreate.addEventListener('click', () => {
       const name = els.customer.value.trim();
+
       if (this.cart.length === 0) {
         return this.ui.showError('Добавьте хотя бы одно блюдо в заказ.');
       }
@@ -109,8 +100,10 @@ class App {
       }
 
       this.ui.clearError();
-      const nextNum = this.orders.length > 0 ? Math.max(...this.orders.map(o => o.number)) + 1 : 1;
-      const newOrder = new Order(Date.now().toString(), nextNum, name, this.cart.map(i => ({ ...i })));
+      const orderId = String(Date.now());
+      const nextNum = this.getNextOrderNumber();
+      const orderItems = structuredClone(this.cart);
+      const newOrder = new Order(orderId, nextNum, name, orderItems);
 
       this.orders.push(newOrder);
       Store.save('cafe_orders', this.orders);
@@ -125,7 +118,7 @@ class App {
     els.ordersFilterStatus.addEventListener('change', () => this.updateOrdersView());
     els.ordersSort.addEventListener('change', () => this.updateOrdersView());
 
-    els.ordersList.addEventListener('change', (e) => {
+    els.ordersList.addEventListener('change', e => {
       if (!e.target.classList.contains('order-status-select')) return;
       const order = this.orders.find(o => o.id === e.target.dataset.id);
       if (order) {
@@ -135,66 +128,108 @@ class App {
       }
     });
 
-    els.ordersList.addEventListener('click', (e) => {
-      if (!e.target.classList.contains('order-delete')) return;
-      this.orders = this.orders.filter(o => o.id !== e.target.dataset.id);
+    els.ordersList.addEventListener('click', e => {
+      const btn = e.target.closest('.order-delete');
+      if (!btn) return;
+      this.orders = this.orders.filter(o => o.id !== btn.dataset.id);
       Store.save('cafe_orders', this.orders);
       this.updateOrdersView();
     });
 
-    els.cartSearch.addEventListener('input', (e) => {
-      const text = e.target.value.trim().toLowerCase();
-      if (!text) return this.ui.hideSearchResults();
-      const found = this.menu.filter(m => m.name.toLowerCase().includes(text));
-      this.ui.drawSearchResults(found);
+    document.getElementById('open-orders').addEventListener('click', () => {
+      this.updateOrdersView();
+      document.getElementById('orders-modal').hidden = false;
     });
 
-    els.searchRes.addEventListener('click', (e) => {
-      const item = e.target.closest('.cb-item');
-      if (!item) return;
-      this.addToCart(Number(item.dataset.id));
-      els.cartSearch.value = '';
-      this.ui.hideSearchResults();
+    document.querySelectorAll('[data-close-modal]').forEach(el => {
+      el.addEventListener('click', () => {
+        document.getElementById('orders-modal').hidden = true;
+      });
     });
-
-    const modal = document.getElementById('orders-modal');
-    const btnOpen = document.getElementById('open-orders');
-    if (btnOpen && modal) {
-      btnOpen.addEventListener('click', () => {
-        modal.hidden = false;
-        this.updateOrdersView();
-      });
-      modal.addEventListener('click', (e) => {
-        if (e.target.dataset.closeModal !== undefined) modal.hidden = true;
-      });
-    }
   }
 
   addToCart(id) {
-    const item = this.menu.find(m => m.id === id);
-    if (!item) return;
+    const dish = this.menu.find(m => m.id === id);
+    if (!dish) return;
+
+    const existing = this.cart.find(item => item.id === id);
+    if (existing) {
+      existing.quantity += 1;
+    } else {
+      this.cart.push({ ...dish, quantity: 1 });
+    }
+
     this.ui.clearError();
-    const inCart = this.cart.find(c => c.id === id);
-    if (inCart) inCart.quantity++;
-    else this.cart.push({ ...item, quantity: 1 });
     this.ui.drawCart(this.cart);
   }
 
   updateQty(id, delta) {
-    const item = this.cart.find(c => c.id === id);
+    const item = this.cart.find(i => i.id === id);
     if (!item) return;
+
     item.quantity += delta;
-    if (item.quantity <= 0) this.removeFromCart(id);
-    else this.ui.drawCart(this.cart);
+    if (item.quantity <= 0) {
+      this.removeFromCart(id);
+    } else {
+      this.ui.drawCart(this.cart);
+    }
   }
 
   removeFromCart(id) {
-    this.cart = this.cart.filter(c => c.id !== id);
+    this.cart = this.cart.filter(i => i.id !== id);
     this.ui.drawCart(this.cart);
+  }
+
+  updateMenuView() {
+    const search = this.ui.els.menuSearch.value.trim().toLowerCase();
+    const sortBy = this.ui.els.menuSort.value;
+
+    const filtered = this.menu.filter(dish => {
+      const matchCat = this.activeCategory === 'all' || dish.category === this.activeCategory;
+      const matchSearch = dish.name.toLowerCase().includes(search);
+      return matchCat && matchSearch;
+    });
+
+    const sorters = {
+      'price-asc': (a, b) => a.price - b.price,
+      'price-desc': (a, b) => b.price - a.price,
+      'name': (a, b) => a.name.localeCompare(b.name, 'ru')
+    };
+
+    if (sorters[sortBy]) {
+      filtered.sort(sorters[sortBy]);
+    }
+
+    this.ui.drawMenu(filtered);
+  }
+
+  updateOrdersView() {
+    const search = this.ui.els.ordersSearch.value.trim().toLowerCase();
+    const statusFilter = this.ui.els.ordersFilterStatus.value;
+    const sortBy = this.ui.els.ordersSort.value;
+
+    const filtered = this.orders.filter(order => {
+      const matchStatus = statusFilter === 'all' || order.status === statusFilter;
+      const matchCustomer = order.customer.toLowerCase().includes(search);
+      const matchNumber = String(order.number).includes(search);
+      return matchStatus && (matchCustomer || matchNumber);
+    });
+
+    const sorters = {
+      'newest': (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
+      'oldest': (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
+      'total-desc': (a, b) => b.total - a.total,
+      'total-asc': (a, b) => a.total - b.total
+    };
+
+    if (sorters[sortBy]) {
+      filtered.sort(sorters[sortBy]);
+    }
+
+    this.ui.drawOrders(filtered, this.orders);
   }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const app = new App();
-  app.init();
+  window.app = new App();
 });

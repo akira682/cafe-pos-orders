@@ -1,13 +1,12 @@
 class MenuAPI {
-  static ENDPOINT = 'menu.json';
+  static ENDPOINT = 'https://themealdb.com' + '/api/json/v1/1/search.php?s=';
 
-  static async fetchMenu(timeoutMs = 4000) {
+  static async fetchMenu(timeoutMs = 5000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       const response = await fetch(this.ENDPOINT, {
-        cache: 'no-store',
         signal: controller.signal
       });
       clearTimeout(timer);
@@ -17,17 +16,19 @@ class MenuAPI {
       }
 
       const data = await response.json();
-      if (!Array.isArray(data) || data.length === 0) {
-        throw new Error('Некорректная структура JSON');
+      if (!data.meals || !Array.isArray(data.meals) || data.meals.length === 0) {
+        throw new Error('Некорректная структура ответа API');
       }
 
-      const items = data.map(
-        item => new MenuItem(item.id, item.name, item.category, item.price)
-      );
+      const items = data.meals.slice(0, 12).map((meal, index) => {
+        const price = 180 + (index * 25);
+        return new MenuItem(Number(meal.idMeal), meal.strMeal, meal.strCategory, price);
+      });
+
       return { items, source: 'api' };
     } catch (error) {
       clearTimeout(timer);
-      console.warn('API недоступно, включён резервный режим:', error.message);
+      console.warn('Внешний API недоступен, включён резервный режим:', error.message);
       return { items: fallbackMenu, source: 'fallback' };
     }
   }

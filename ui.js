@@ -25,27 +25,40 @@ class UIManager {
   }
 
   setApiStatus(source) {
-    if (source === 'api') {
-      this.els.apiStatus.textContent = 'API: menu.json подключено';
-      this.els.apiStatus.className = 'api-badge-ok';
-    } else if (source === 'loading') {
-      this.els.apiStatus.textContent = 'Загрузка меню по API…';
-      this.els.apiStatus.className = '';
-    } else {
-      this.els.apiStatus.textContent = 'Резервное меню (офлайн)';
-      this.els.apiStatus.className = 'api-badge-fallback';
-    }
+    const states = {
+      api: { text: 'API: TheMealDB подключено', className: 'api-badge-ok' },
+      loading: { text: 'Загрузка меню по API…', className: '' },
+      fallback: { text: 'Резервное меню (офлайн)', className: 'api-badge-fallback' }
+    };
+
+    const current = states[source] || states.fallback;
+    this.els.apiStatus.textContent = current.text;
+    this.els.apiStatus.className = current.className;
   }
 
   renderCategories(menu, activeCategory = 'all') {
-    const cats = ['all', ...new Set(menu.map(m => m.category))];
-    this.els.categories.innerHTML = cats.map(c =>
-      `<button class="chip ${c === activeCategory ? 'is-active' : ''}" data-cat="${c}">${c === 'all' ? 'Все' : c}</button>`
-    ).join('');
+    const categories = ['all', ...new Set(menu.map(item => item.category))];
+    this.els.categories.innerHTML = '';
+
+    for (const cat of categories) {
+      const btn = document.createElement('button');
+      btn.className = cat === activeCategory ? 'chip is-active' : 'chip';
+      btn.dataset.cat = cat;
+      btn.textContent = cat === 'all' ? 'Все' : cat;
+      this.els.categories.appendChild(btn);
+    }
+  }
+
+  createDishCard(item, template) {
+    const card = template.content.cloneNode(true);
+    card.querySelector('.dish-name').textContent = item.name;
+    card.querySelector('.dish-cat').textContent = item.category;
+    card.querySelector('.dish-price').textContent = `${item.price} ₽`;
+    card.querySelector('.btn-add').dataset.id = item.id;
+    return card;
   }
 
   drawMenu(menu) {
-    const template = document.getElementById('tpl-dish');
     this.els.menuGrid.innerHTML = '';
 
     if (menu.length === 0) {
@@ -53,18 +66,27 @@ class UIManager {
       return;
     }
 
-    menu.forEach(item => {
-      const clone = template.content.cloneNode(true);
-      clone.querySelector('.dish-name').textContent = item.name;
-      clone.querySelector('.dish-cat').textContent = item.category;
-      clone.querySelector('.dish-price').textContent = `${item.price} ₽`;
-      clone.querySelector('.btn-add').dataset.id = item.id;
-      this.els.menuGrid.appendChild(clone);
-    });
+    const template = document.getElementById('tpl-dish');
+    for (const item of menu) {
+      this.els.menuGrid.appendChild(this.createDishCard(item, template));
+    }
+  }
+
+  createCartRow(item, template) {
+    const row = template.content.cloneNode(true);
+    const lineSum = item.price * item.quantity;
+
+    row.querySelector('.cart-item-name').textContent = item.name;
+    row.querySelector('.cart-item-meta').textContent = `${item.price} ₽ × ${item.quantity} = ${lineSum} ₽`;
+    row.querySelector('.qty-val').textContent = item.quantity;
+
+    row.querySelector('[data-action="minus"]').dataset.minus = item.id;
+    row.querySelector('[data-action="plus"]').dataset.plus = item.id;
+    row.querySelector('[data-action="remove"]').dataset.remove = item.id;
+    return row;
   }
 
   drawCart(cart) {
-    const template = document.getElementById('tpl-cart-item');
     this.els.cartList.innerHTML = '';
 
     if (cart.length === 0) {
@@ -73,54 +95,58 @@ class UIManager {
       return;
     }
 
+    const template = document.getElementById('tpl-cart-item');
     let total = 0;
-    cart.forEach(item => {
-      total += item.price * item.quantity;
-      const clone = template.content.cloneNode(true);
-      clone.querySelector('.cart-item-name').textContent = item.name;
-      clone.querySelector('.cart-item-meta').textContent = `${item.price} ₽ × ${item.quantity} = ${item.price * item.quantity} ₽`;
-      clone.querySelector('.qty-val').textContent = item.quantity;
 
-      clone.querySelector('[data-action="minus"]').dataset.minus = item.id;
-      clone.querySelector('[data-action="plus"]').dataset.plus = item.id;
-      clone.querySelector('[data-action="remove"]').dataset.remove = item.id;
-      this.els.cartList.appendChild(clone);
-    });
+    for (const item of cart) {
+      total += item.price * item.quantity;
+      this.els.cartList.appendChild(this.createCartRow(item, template));
+    }
 
     this.els.cartTotal.textContent = `${total} ₽`;
   }
 
+  createOrderCard(order, template) {
+    const card = template.content.cloneNode(true);
+    const timeStr = new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const summary = order.items.map(i => `${i.name} ×${i.quantity}`).join(', ');
+    const itemsCount = order.items.reduce((sum, i) => sum + i.quantity, 0);
+
+    card.querySelector('.order-num').textContent = `Заказ №${order.number}`;
+    card.querySelector('.order-meta').textContent = `${order.customer} · ${timeStr}`;
+    card.querySelector('.order-items-detail').textContent = `Состав: ${summary}`;
+    card.querySelector('.order-items-count').textContent = `Позиций: ${itemsCount}`;
+    card.querySelector('.order-total').textContent = `${order.total} ₽`;
+
+    const badge = card.querySelector('.status');
+    badge.textContent = Order.statuses[order.status] || order.status;
+    badge.className = `status status-${order.status}`;
+
+    const select = card.querySelector('.order-status-select');
+    select.dataset.id = order.id;
+
+    for (const [key, label] of Object.entries(Order.statuses)) {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = label;
+      option.selected = key === order.status;
+      select.appendChild(option);
+    }
+
+    card.querySelector('.order-delete').dataset.id = order.id;
+    return card;
+  }
+
   drawOrders(visibleOrders, allOrders) {
-    const template = document.getElementById('tpl-order');
     this.els.ordersList.innerHTML = '';
 
     if (visibleOrders.length === 0) {
       this.els.ordersList.innerHTML = '<div class="orders-empty">Заказы не найдены</div>';
     } else {
-      visibleOrders.forEach(order => {
-        const clone = template.content.cloneNode(true);
-        const timeStr = new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        clone.querySelector('.order-num').textContent = `Заказ №${order.number}`;
-        clone.querySelector('.order-meta').textContent = `${order.customer} · ${timeStr}`;
-
-        const summary = order.items.map(i => `${i.name} ×${i.quantity}`).join(', ');
-        clone.querySelector('.order-items-detail').textContent = `Состав: ${summary}`;
-        clone.querySelector('.order-items-count').textContent = `Позиций: ${order.items.reduce((s, i) => s + i.quantity, 0)}`;
-        clone.querySelector('.order-total').textContent = `${order.total} ₽`;
-
-        const statusSpan = clone.querySelector('.status');
-        statusSpan.textContent = Order.statuses[order.status] || order.status;
-        statusSpan.className = `status status-${order.status}`;
-
-        const select = clone.querySelector('.order-status-select');
-        select.dataset.id = order.id;
-        select.innerHTML = Object.keys(Order.statuses).map(key =>
-          `<option value="${key}" ${key === order.status ? 'selected' : ''}>${Order.statuses[key]}</option>`
-        ).join('');
-
-        clone.querySelector('.order-delete').dataset.id = order.id;
-        this.els.ordersList.appendChild(clone);
-      });
+      const template = document.getElementById('tpl-order');
+      for (const order of visibleOrders) {
+        this.els.ordersList.appendChild(this.createOrderCard(order, template));
+      }
     }
 
     this.els.ordersCount.textContent = allOrders.length;
@@ -129,16 +155,20 @@ class UIManager {
   }
 
   drawSearchResults(found) {
+    this.els.searchRes.innerHTML = '';
+
     if (found.length === 0) {
       this.els.searchRes.innerHTML = '<div class="cb-empty">Ничего не найдено</div>';
     } else {
-      this.els.searchRes.innerHTML = found.map(m =>
-        `<div class="cb-item" data-id="${m.id}">
-          <div><div class="ci-name">${m.name}</div><div class="ci-meta">${m.category}</div></div>
-          <div class="ci-price">${m.price} ₽</div>
-        </div>`
-      ).join('');
+      for (const item of found) {
+        const row = document.createElement('div');
+        row.className = 'cb-item';
+        row.dataset.id = item.id;
+        row.innerHTML = `<div><div class="ci-name">${item.name}</div><div class="ci-meta">${item.category}</div></div><div class="ci-price">${item.price} ₽</div>`;
+        this.els.searchRes.appendChild(row);
+      }
     }
+
     this.els.searchRes.hidden = false;
   }
 
